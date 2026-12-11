@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 
+import { startOfDay as toStartOfDay } from "@/lib/date-bounds";
 import { cn } from "@/lib/utils";
 
 export type DateRange = {
@@ -17,12 +19,15 @@ type DateRangePickerProps = {
   className?: string;
   dualMonth?: boolean;
   placeholder?: string;
+  /** When true, dates after today cannot be selected. */
+  disableFuture?: boolean;
+  maxDate?: Date | null;
 };
 
 const WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
 
 function startOfDay(date: Date) {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  return toStartOfDay(date);
 }
 
 function isSameDay(a: Date | null, b: Date | null) {
@@ -56,6 +61,13 @@ function formatDate(date: Date | null) {
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const year = date.getFullYear();
   return `${day}/${month}/${year}`;
+}
+
+function toLocalIsoDate(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 
 function formatRange(range: DateRange, placeholder = "Select dates") {
@@ -122,6 +134,7 @@ type MonthCalendarProps = {
   onPrev?: () => void;
   onNext?: () => void;
   showNav?: boolean;
+  maxSelectable?: Date | null;
 };
 
 function MonthCalendar({
@@ -132,6 +145,7 @@ function MonthCalendar({
   onPrev,
   onNext,
   showNav = true,
+  maxSelectable = null,
 }: MonthCalendarProps) {
   const cells = useMemo(() => getMonthMatrix(year, month), [year, month]);
 
@@ -192,15 +206,20 @@ function MonthCalendar({
             isSameDay(date, range.end) &&
             !isSameDay(range.start, range.end);
 
+          const disabled =
+            maxSelectable != null && isAfter(date, maxSelectable);
+
           return (
             <button
               key={date.toISOString()}
               type="button"
-              onClick={() => onSelect(date)}
+              disabled={disabled}
+              onClick={() => !disabled && onSelect(date)}
               className={cn(
                 "relative flex h-9 items-center justify-center text-sm transition",
+                disabled && "cursor-not-allowed opacity-40",
                 !currentMonth && "text-[#d1d5db]",
-                currentMonth && !selected && !inRange && "text-[#111827]",
+                currentMonth && !selected && !inRange && !disabled && "text-[#111827]",
                 inRange && "bg-[#e8f0fe] text-[#111827]",
                 isRangeStart && "rounded-l-full bg-[#e8f0fe]",
                 isRangeEnd && "rounded-r-full bg-[#e8f0fe]"
@@ -229,8 +248,16 @@ export function DateRangePicker({
   className,
   dualMonth = true,
   placeholder,
+  disableFuture = false,
+  maxDate = null,
 }: DateRangePickerProps) {
-  const today = new Date();
+  const today = startOfDay(new Date());
+  const maxSelectable =
+    maxDate != null
+      ? startOfDay(maxDate)
+      : disableFuture
+        ? today
+        : null;
 
   const [open, setOpen] = useState(false);
   const [range, setRange] = useState<DateRange>(
@@ -242,6 +269,7 @@ export function DateRangePicker({
   const containerRef = useRef<HTMLDivElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const [placement, setPlacement] = useState<"start" | "end">("start");
+  const [popoverPosition, setPopoverPosition] = useState({ top: 0, left: 0 });
 
   useEffect(() => {
     if (value) setRange(value);
@@ -251,9 +279,14 @@ export function DateRangePicker({
     if (!open) return;
 
     function handlePointerDown(event: MouseEvent) {
-      if (!containerRef.current?.contains(event.target as Node)) {
-        setOpen(false);
+      const target = event.target as Node;
+      if (
+        containerRef.current?.contains(target) ||
+        popoverRef.current?.contains(target)
+      ) {
+        return;
       }
+      setOpen(false);
     }
 
     function handleEscape(event: KeyboardEvent) {
@@ -282,7 +315,16 @@ export function DateRangePicker({
       const margin = 16;
       const overflowsRight = triggerRect.left + width > window.innerWidth - margin;
       const fitsLeft = triggerRect.right - width >= margin;
-      setPlacement(overflowsRight && fitsLeft ? "end" : "start");
+      const nextPlacement = overflowsRight && fitsLeft ? "end" : "start";
+      setPlacement(nextPlacement);
+      const left =
+        nextPlacement === "end"
+          ? Math.max(margin, triggerRect.right - width)
+          : Math.min(triggerRect.left, window.innerWidth - width - margin);
+      setPopoverPosition({
+        top: triggerRect.bottom + 10,
+        left,
+      });
     }
 
     const frame = window.requestAnimationFrame(updatePlacement);
@@ -299,6 +341,8 @@ export function DateRangePicker({
 
   function handleSelect(date: Date) {
     const selected = startOfDay(date);
+    if (maxSelectable && isAfter(selected, maxSelectable)) return;
+
     let next: DateRange;
 
     if (!range.start || (range.start && range.end)) {
@@ -318,9 +362,7 @@ export function DateRangePicker({
       return;
     }
 
-    const dateFromStr = next.start.toISOString().split("T")[0];
-    const dateToStr = next.end.toISOString().split("T")[0];
-    onDateChange?.(dateFromStr, dateToStr);
+    onDateChange?.(toLocalIsoDate(next.start), toLocalIsoDate(next.end));
     setOpen(false);
   }
 
@@ -345,50 +387,61 @@ export function DateRangePicker({
         </span>
       </button>
 
-      {open ? (
-        <div
-          ref={popoverRef}
-          className={cn(
-            "absolute top-[calc(100%+10px)] z-50 max-h-[min(36rem,calc(100vh-8rem))] w-max max-w-[calc(100vw-1.5rem)] overflow-auto rounded-2xl border border-[#e8ecf2] bg-white p-3 shadow-[0_16px_40px_rgba(16,24,40,0.14)] sm:p-4",
-            placement === "end" ? "right-0" : "left-0",
-          )}
-        >
-          <div className="mb-3 flex items-center gap-2.5 px-1 text-sm font-medium text-[#111827] sm:mb-4">
-            <CalendarDays className="size-4 shrink-0" />
-            <span className="truncate">{formatRange(range, placeholder ?? "Select dates")}</span>
-          </div>
+      {open && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              ref={popoverRef}
+              style={{
+                position: "fixed",
+                top: popoverPosition.top,
+                left: popoverPosition.left,
+                zIndex: 9999,
+              }}
+              className="max-h-[min(36rem,calc(100vh-8rem))] w-max max-w-[calc(100vw-1.5rem)] overflow-auto rounded-2xl border border-[#e8ecf2] bg-white p-3 shadow-[0_16px_40px_rgba(16,24,40,0.14)] sm:p-4"
+            >
+              <div className="mb-3 flex items-center gap-2.5 px-1 text-sm font-medium text-[#111827] sm:mb-4">
+                <CalendarDays className="size-4 shrink-0" />
+                <span className="truncate">
+                  {formatRange(range, placeholder ?? "Select dates")}
+                </span>
+              </div>
 
-          {dualMonth ? (
-            <div className="flex flex-col gap-3 xl:flex-row xl:items-stretch">
-              <MonthCalendar
-                year={leftYear}
-                month={leftMonth}
-                range={range}
-                onSelect={handleSelect}
-                onPrev={() => shiftMonths(-1)}
-                onNext={() => shiftMonths(1)}
-              />
-              <div className="hidden w-px bg-[#eef1f6] xl:block" />
-              <MonthCalendar
-                year={rightDate.getFullYear()}
-                month={rightDate.getMonth()}
-                range={range}
-                onSelect={handleSelect}
-                showNav={false}
-              />
-            </div>
-          ) : (
-            <MonthCalendar
-              year={leftYear}
-              month={leftMonth}
-              range={range}
-              onSelect={handleSelect}
-              onPrev={() => shiftMonths(-1)}
-              onNext={() => shiftMonths(1)}
-            />
-          )}
-        </div>
-      ) : null}
+              {dualMonth ? (
+                <div className="flex flex-col gap-3 xl:flex-row xl:items-stretch">
+                  <MonthCalendar
+                    year={leftYear}
+                    month={leftMonth}
+                    range={range}
+                    onSelect={handleSelect}
+                    onPrev={() => shiftMonths(-1)}
+                    onNext={() => shiftMonths(1)}
+                    maxSelectable={maxSelectable}
+                  />
+                  <div className="hidden w-px bg-[#eef1f6] xl:block" />
+                  <MonthCalendar
+                    year={rightDate.getFullYear()}
+                    month={rightDate.getMonth()}
+                    range={range}
+                    onSelect={handleSelect}
+                    showNav={false}
+                    maxSelectable={maxSelectable}
+                  />
+                </div>
+              ) : (
+                <MonthCalendar
+                  year={leftYear}
+                  month={leftMonth}
+                  range={range}
+                  onSelect={handleSelect}
+                  onPrev={() => shiftMonths(-1)}
+                  onNext={() => shiftMonths(1)}
+                  maxSelectable={maxSelectable}
+                />
+              )}
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

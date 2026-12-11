@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { userService } from "@/services/user.service";
 import type { ApiUser } from "@/types/user.types";
 import { ApiError } from "@/lib/api-error";
@@ -23,6 +23,13 @@ export function useUsers({
 }: UseUsersOptions = {}) {
   const [page, setPage] = useState(1);
   const [nonce, setNonce] = useState(0);
+  const filterSignature = `${country_id ?? ""}|${start_date ?? ""}|${end_date ?? ""}|${role_slug ?? ""}`;
+  const lastFilterRef = useRef(filterSignature);
+  let effectivePage = page;
+  if (lastFilterRef.current !== filterSignature) {
+    effectivePage = 1;
+    lastFilterRef.current = filterSignature;
+  }
   const [items, setItems] = useState<ApiUser[]>([]);
   const [pagination, setPagination] = useState<PaginationMeta>({
     page: 1,
@@ -33,14 +40,14 @@ export function useUsers({
   const [error, setError] = useState<string | null>(null);
   const [settledKey, setSettledKey] = useState<string | null>(null);
 
-  const queryKey = `${page}|${perPage}|${country_id ?? ""}|${start_date ?? ""}|${end_date ?? ""}|${role_slug ?? ""}|${nonce}`;
+  const queryKey = `${effectivePage}|${perPage}|${filterSignature}|${nonce}`;
 
   useEffect(() => {
     let cancelled = false;
 
     userService
       .getUsers({
-        page,
+        page: effectivePage,
         per_page: perPage,
         country_id,
         start_date,
@@ -60,7 +67,7 @@ export function useUsers({
         } else {
           setItems(data.items ?? []);
           setPagination({
-            page: data.page ?? page,
+            page: data.page ?? effectivePage,
             perPage: data.per_page ?? perPage,
             totalItems: data.total ?? 0,
             totalPages:
@@ -81,12 +88,11 @@ export function useUsers({
     return () => {
       cancelled = true;
     };
-  }, [page, perPage, nonce, queryKey, country_id, start_date, end_date, role_slug]);
+  }, [effectivePage, perPage, nonce, queryKey, country_id, start_date, end_date, role_slug]);
 
-  // Reset page to 1 when filters change
   useEffect(() => {
     setPage(1);
-  }, [country_id, start_date, end_date, role_slug]);
+  }, [filterSignature]);
 
   return {
     items,

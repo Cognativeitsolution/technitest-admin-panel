@@ -222,6 +222,7 @@ export function PersonalInformationForm() {
   async function onSubmit(data: ProfileFormOutput) {
     const payload: UpdateProfilePayload = {
       data: {
+        username: data.fullName.trim(),
         phone: data.phone.trim(),
         country_id: data.country ? Number(data.country) : null,
         state_id: data.state ? Number(data.state) : null,
@@ -304,13 +305,18 @@ export function PersonalInformationForm() {
       ) : null}
 
       <div className="grid grid-cols-1 gap-x-8 gap-y-6 md:grid-cols-2">
-        <TextField
-          label="Full Name"
-          required
-          readOnly
-          inputClassName={readOnlyClassName}
-          {...register("fullName")}
-        />
+        <div>
+          <TextField
+            label="Full Name"
+            required
+            placeholder="Full name"
+            inputClassName={inputClassName}
+            {...register("fullName")}
+          />
+          {errors.fullName ? (
+            <p className="mt-1 text-xs text-[#ef4444]">{errors.fullName.message}</p>
+          ) : null}
+        </div>
         <TextField
           label="Email Address"
           required

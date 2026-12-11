@@ -28,6 +28,11 @@ const nextConfig: NextConfig = {
         hostname: "platform-lookaside.fbsbx.com",
       },
       {
+        protocol: "https",
+        hostname: "**.googleusercontent.com",
+        pathname: "/**",
+      },
+      {
         protocol: aiApiUrl.protocol.replace(":", "") as "http" | "https",
         hostname: aiApiUrl.hostname,
         pathname: "/**",

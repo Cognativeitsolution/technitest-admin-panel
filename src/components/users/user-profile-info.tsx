@@ -6,6 +6,8 @@ import { CalendarDays, Camera, ChevronDown } from "lucide-react";
 import { SearchableSelect } from "@/components/common/searchable-select";
 import type { SelectOption } from "@/hooks/locations/use-country-state-city";
 import type { UserRecord } from "@/data/users";
+import { todayLocalIso } from "@/lib/date-bounds";
+import { toDateInputValue } from "@/lib/coupon-utils";
 import { cn } from "@/lib/utils";
 
 type ProfileFieldProps = {
@@ -466,15 +468,13 @@ export function UserProfileInfo({ user, readonly = false, location }: UserProfil
               <CalendarDays className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-[#9ca3af]" />
             </div>
           ) : (
-            <div className="relative">
-              <input
-                type="text"
-                name="dob"
-                defaultValue={user.dateOfBirth}
-                className={cn(inputClassName, "pr-10")}
-              />
-              <CalendarDays className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-[#9ca3af]" />
-            </div>
+            <input
+              type="date"
+              name="dob"
+              defaultValue={toDateInputValue(user.dateOfBirth)}
+              max={todayLocalIso()}
+              className={inputClassName}
+            />
           )}
         </ProfileField>
       </div>

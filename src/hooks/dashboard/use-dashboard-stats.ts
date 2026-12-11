@@ -22,7 +22,9 @@ export function useDashboardStats(options?: UseDashboardStatsOptions) {
       setError(null);
       try {
         const data = await dashboardService.getStats(dateFrom, dateTo);
-        setStats(data);
+        if (data) {
+          setStats(data);
+        }
         return data;
       } catch (err) {
         const errorMessage = ApiError.fromAxiosError(err).message;

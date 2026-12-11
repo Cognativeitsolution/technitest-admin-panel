@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 
 import { CouponDialog } from "@/components/coupons/coupon-dialog";
@@ -10,6 +10,8 @@ import { DropdownMenu } from "@/components/shared/dropdown-menu";
 import { Pagination } from "@/components/shared/pagination";
 import { Dialog } from "@/components/ui/dialog";
 import { useCoupons } from "@/hooks/coupons/use-coupons";
+import { couponService } from "@/services/coupon.service";
+import { ApiError } from "@/lib/api-error";
 import {
   couponDateOptions,
   couponStatusOptions,
@@ -23,22 +25,43 @@ import type {
   UpdateCouponPayload,
 } from "@/types/coupon.types";
 
+const LIST_PAGE_SIZE = 15;
+
 export function CouponsManagementView() {
-  const {
-    items,
-    pagination,
-    loading,
-    error,
-    mutating,
-    goToPage,
-    createCoupon,
-    updateCoupon,
-    deleteCoupon,
-    restoreCoupon,
-  } = useCoupons({ perPage: 15 });
+  const { mutating, createCoupon, updateCoupon, deleteCoupon, restoreCoupon } =
+    useCoupons({ perPage: LIST_PAGE_SIZE });
+
+  const [items, setItems] = useState<CouponRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [listNonce, setListNonce] = useState(0);
 
   const [statusFilter, setStatusFilter] = useState(couponStatusOptions[0]);
   const [dateFilter, setDateFilter] = useState(couponDateOptions[0]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    couponService
+      .getAllAdminCoupons()
+      .then((allCoupons) => {
+        if (cancelled) return;
+        setItems(allCoupons);
+        setError(null);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setItems([]);
+        setError(ApiError.fromAxiosError(err).message);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [listNonce]);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingCoupon, setEditingCoupon] = useState<CouponRecord | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<CouponRecord | null>(null);
@@ -57,6 +80,17 @@ export function CouponsManagementView() {
     });
   }, [items, statusFilter, dateFilter]);
 
+  const totalPages = Math.max(1, Math.ceil(filteredCoupons.length / LIST_PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const pagedCoupons = filteredCoupons.slice(
+    (currentPage - 1) * LIST_PAGE_SIZE,
+    currentPage * LIST_PAGE_SIZE,
+  );
+
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
   function openCreate() {
     setEditingCoupon(null);
     setDialogOpen(true);
@@ -71,16 +105,20 @@ export function CouponsManagementView() {
   async function handleSubmit(
     payload: CouponPayload | UpdateCouponPayload,
   ) {
-    if (editingCoupon) {
-      return updateCoupon(editingCoupon.id, payload as UpdateCouponPayload);
-    }
-    return createCoupon(payload);
+    const ok = editingCoupon
+      ? await updateCoupon(editingCoupon.id, payload as UpdateCouponPayload)
+      : await createCoupon(payload);
+    if (ok) setListNonce((value) => value + 1);
+    return ok;
   }
 
   async function confirmDelete() {
     if (!deleteTarget || isCouponDeleted(deleteTarget)) return;
     const ok = await deleteCoupon(deleteTarget.id);
-    if (ok) setDeleteTarget(null);
+    if (ok) {
+      setDeleteTarget(null);
+      setListNonce((value) => value + 1);
+    }
   }
 
   async function confirmRestore() {
@@ -88,7 +126,10 @@ export function CouponsManagementView() {
     setRestoringId(restoreTarget.id);
     const ok = await restoreCoupon(restoreTarget.id);
     setRestoringId(null);
-    if (ok) setRestoreTarget(null);
+    if (ok) {
+      setRestoreTarget(null);
+      setListNonce((value) => value + 1);
+    }
   }
 
   return (
@@ -117,7 +158,7 @@ export function CouponsManagementView() {
           options={couponStatusOptions}
           onChange={(value) => {
             setStatusFilter(value);
-            goToPage(1);
+            setPage(1);
           }}
         />
         <DropdownMenu
@@ -126,7 +167,7 @@ export function CouponsManagementView() {
           options={couponDateOptions}
           onChange={(value) => {
             setDateFilter(value);
-            goToPage(1);
+            setPage(1);
           }}
         />
       </div>
@@ -138,7 +179,7 @@ export function CouponsManagementView() {
       ) : null}
 
       <CouponsTable
-        coupons={filteredCoupons}
+        coupons={pagedCoupons}
         loading={loading}
         restoringId={restoringId}
         onEdit={openEdit}
@@ -150,9 +191,9 @@ export function CouponsManagementView() {
       />
 
       <Pagination
-        currentPage={pagination.page}
-        totalPages={pagination.totalPages}
-        onPageChange={goToPage}
+        currentPage={currentPage}
+        totalPages={totalPages}
+        onPageChange={setPage}
       />
 
       <CouponDialog
