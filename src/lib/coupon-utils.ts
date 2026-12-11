@@ -1,3 +1,4 @@
+import { todayLocalIso } from "@/lib/date-bounds";
 import type { CouponRecord, CouponStatusLabel } from "@/types/coupon.types";
 
 export const couponStatusOptions = ["Status", "Active", "Deleted", "Expired"];
@@ -27,6 +28,27 @@ export function getCouponStatus(coupon: CouponRecord): CouponStatusLabel {
 
 export function isCouponDeleted(coupon: CouponRecord) {
   return !coupon.is_active;
+}
+
+/** Coupon validity has ended (API flag or end date before today). */
+export function isCouponPastEnd(
+  coupon: CouponRecord,
+  todayIso = todayLocalIso(),
+) {
+  if (coupon.is_expired || getCouponStatus(coupon) === "Expired") return true;
+  const endIso = toDateInputValue(coupon.end_date);
+  if (!endIso) return false;
+  return endIso < todayIso;
+}
+
+/** Max selectable end date when editing (no extending expired or scheduled end). */
+export function getCouponEditEndDateMax(
+  coupon: CouponRecord,
+  todayIso = todayLocalIso(),
+) {
+  const originalEndIso = toDateInputValue(coupon.end_date);
+  if (isCouponPastEnd(coupon, todayIso)) return todayIso;
+  return originalEndIso || undefined;
 }
 
 export function formatDiscountType(type: string) {

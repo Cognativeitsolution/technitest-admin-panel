@@ -1,7 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Download, FileSpreadsheet, FileText, Loader2 } from "lucide-react";
+import {
+  ChevronDown,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  Loader2,
+  RotateCcw,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { DropdownMenu } from "@/components/shared/dropdown-menu";
@@ -57,12 +64,29 @@ export function UserManagementView() {
       ? undefined
       : countryData?.find((c) => c.name === country)?.id;
 
+  const hasCompleteDateRange = Boolean(dateRange.start && dateRange.end);
+  const hasCountryFilter = country !== "All Countries";
+  const hasDateFilter = Boolean(dateRange.start || dateRange.end);
+  const isFiltered = hasCountryFilter || hasDateFilter;
+
   const { items, pagination, loading, goToPage, mutateItems } = useUsers({
     perPage: PAGE_SIZE,
     country_id: selectedCountryId ? String(selectedCountryId) : undefined,
-    start_date: dateRange.start ? formatDate(dateRange.start) : undefined,
-    end_date: dateRange.end ? formatDate(dateRange.end) : undefined,
+    start_date:
+      hasCompleteDateRange && dateRange.start
+        ? formatDate(dateRange.start)
+        : undefined,
+    end_date:
+      hasCompleteDateRange && dateRange.end
+        ? formatDate(dateRange.end)
+        : undefined,
   });
+
+  function handleClearFilters() {
+    setCountry("All Countries");
+    setDateRange({ start: null, end: null });
+    goToPage(1);
+  }
 
   function handleDeleteUserClick(user: ApiUser) {
     setUserToDelete(user);
@@ -236,14 +260,32 @@ export function UserManagementView() {
           value={country}
           options={countries}
           searchable
-          onChange={(value) => setCountry(value)}
+          onChange={(value) => {
+            setCountry(value);
+            goToPage(1);
+          }}
         />
         <DateRangePicker
           value={dateRange}
-          onChange={setDateRange}
+          onChange={(range) => {
+            setDateRange(range);
+            if (range.start && range.end) goToPage(1);
+          }}
           placeholder="Select dates"
           dualMonth={false}
+          disableFuture
         />
+        {isFiltered ? (
+          <button
+            type="button"
+            onClick={handleClearFilters}
+            title="Clear filters"
+            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#e5e7eb] bg-white px-3 text-xs font-semibold text-[#64748b] transition hover:bg-[#f8fafc] hover:text-[#1e293b]"
+          >
+            <RotateCcw className="size-3.5" />
+            Clear filters
+          </button>
+        ) : null}
       </div>
 
       <UsersTable 
