@@ -33,7 +33,7 @@ export function useProfile() {
     if (currentUser) {
       useAuthStore.getState().setUser({
         ...currentUser,
-        fullName: infoData.username || currentUser.fullName,
+        fullName: infoData.username || detailData.username || currentUser.fullName,
         avatar: infoData.image_url ?? currentUser.avatar,
       });
     }

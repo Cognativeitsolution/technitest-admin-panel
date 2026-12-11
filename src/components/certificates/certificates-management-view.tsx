@@ -190,6 +190,7 @@ export function CertificatesManagementView() {
               goToPage(1);
             }
           }}
+          disableFuture
         />
         <DropdownMenu
           label="Level"
