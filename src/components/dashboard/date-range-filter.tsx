@@ -102,6 +102,7 @@ export function DateRangeFilter({ onApply, loading = false }: DateRangeFilterPro
                   <input
                     type="date"
                     value={dateFrom}
+                    max={formatDate(today)}
                     onChange={(e) => setDateFrom(e.target.value)}
                     className="mt-1 w-full rounded border border-[#d1d5db] px-3 py-2 text-sm"
                   />
@@ -111,6 +112,8 @@ export function DateRangeFilter({ onApply, loading = false }: DateRangeFilterPro
                   <input
                     type="date"
                     value={dateTo}
+                    max={formatDate(today)}
+                    min={dateFrom || undefined}
                     onChange={(e) => setDateTo(e.target.value)}
                     className="mt-1 w-full rounded border border-[#d1d5db] px-3 py-2 text-sm"
                   />

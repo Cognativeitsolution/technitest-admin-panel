@@ -38,7 +38,7 @@ export default function DashboardPage() {
     setDateRange({ start: null, end: null });
   }
 
-  if (!stats) {
+  if (!stats && loading) {
     return (
       <div className="space-y-5">
         <DashboardToolbar
@@ -59,6 +59,23 @@ export default function DashboardPage() {
           dateFrom={dateFrom}
           dateTo={dateTo}
         />
+      </div>
+    );
+  }
+
+  if (!stats) {
+    return (
+      <div className="space-y-5">
+        <DashboardToolbar
+          dateRange={dateRange}
+          onDateRangeChange={setDateRange}
+          onOpenReportModal={() => setReportModalOpen(true)}
+          onResetFilters={handleResetFilters}
+        />
+        <div className="rounded-xl border border-[#fecaca] bg-[#fef2f2] px-4 py-3 text-sm text-[#b91c1c]">
+          Dashboard data is unavailable for the selected range. Try a different date
+          range or reset filters.
+        </div>
       </div>
     );
   }

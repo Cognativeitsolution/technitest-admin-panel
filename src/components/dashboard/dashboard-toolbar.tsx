@@ -44,6 +44,7 @@ export function DashboardToolbar({
             value={dateRange}
             onChange={onDateRangeChange}
             placeholder="Filter by dates"
+            disableFuture
           />
 
           {isFiltered ? (

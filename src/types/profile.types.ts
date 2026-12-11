@@ -64,6 +64,7 @@ export type ProfileDetail = {
 };
 
 export type ProfileUpdateData = {
+  username?: string | null;
   phone?: string | null;
   country_id?: number | null;
   state_id?: number | null;

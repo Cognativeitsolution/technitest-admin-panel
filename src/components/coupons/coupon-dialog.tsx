@@ -11,8 +11,11 @@ import {
   dateInputToIso,
   discountTypeOptions,
   extractQuizIds,
+  getCouponEditEndDateMax,
+  isCouponPastEnd,
   toDateInputValue,
 } from "@/lib/coupon-utils";
+import { todayLocalIso } from "@/lib/date-bounds";
 import { cn } from "@/lib/utils";
 import { quizInfoService } from "@/services/quiz-info.service";
 import type {
@@ -62,6 +65,15 @@ export function CouponDialog({
   onSubmit,
 }: CouponDialogProps) {
   const isEdit = Boolean(coupon);
+  const couponStarted =
+    isEdit &&
+    coupon?.start_date &&
+    new Date(coupon.start_date).getTime() <= Date.now();
+  const todayIso = todayLocalIso();
+  const editEndDateMax =
+    isEdit && coupon ? getCouponEditEndDateMax(coupon, todayIso) : undefined;
+  const couponPastEnd =
+    isEdit && coupon ? isCouponPastEnd(coupon, todayIso) : false;
   const [form, setForm] = useState(emptyForm);
   const [formError, setFormError] = useState<string | null>(null);
   const [quizzes, setQuizzes] = useState<QuizInfoListItem[]>([]);
@@ -147,6 +159,14 @@ export function CouponDialog({
     }
     if (form.endDate < form.startDate) {
       setFormError("End date must be on or after the start date.");
+      return;
+    }
+    if (isEdit && editEndDateMax && form.endDate > editEndDateMax) {
+      setFormError(
+        couponPastEnd
+          ? "Expired coupons cannot be extended to a future end date. Restore the coupon first."
+          : "End date cannot be later than the coupon's scheduled end date.",
+      );
       return;
     }
     if (form.applicableTo === "specific" && form.quizIds.length === 0) {
@@ -273,6 +293,8 @@ export function CouponDialog({
           value={form.startDate}
           onChange={(e) => updateField("startDate", e.target.value)}
           inputClassName="h-[48px] text-[#4b5563]"
+          readOnly={Boolean(couponStarted)}
+          max={form.endDate || undefined}
         />
 
         <TextField
@@ -281,6 +303,8 @@ export function CouponDialog({
           value={form.endDate}
           onChange={(e) => updateField("endDate", e.target.value)}
           inputClassName="h-[48px] text-[#4b5563]"
+          min={form.startDate || undefined}
+          max={isEdit ? editEndDateMax : undefined}
         />
 
         {isEdit ? (

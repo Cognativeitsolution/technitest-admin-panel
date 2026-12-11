@@ -3,6 +3,7 @@ import type { ApiEnvelope } from "@/types/api.types";
 import type {
   CouponDetail,
   CouponPayload,
+  CouponRecord,
   CouponsListResult,
   CouponsQuery,
   UpdateCouponPayload,
@@ -15,6 +16,21 @@ export const couponService = {
       { params },
     );
     return data.response.data;
+  },
+
+  getAllAdminCoupons: async () => {
+    const perPage = 100;
+    let page = 1;
+    const items: CouponRecord[] = [];
+
+    while (page <= 50) {
+      const result = await couponService.getAdminList({ page, per_page: perPage });
+      items.push(...(result.items ?? []));
+      if (!result.has_next) break;
+      page += 1;
+    }
+
+    return items;
   },
 
   getById: async (couponId: number) => {
